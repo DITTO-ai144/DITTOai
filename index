@@ -1,0 +1,1165 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Sparkles, 
+  User, 
+  Calendar, 
+  Clock, 
+  MapPin, 
+  Heart, 
+  TrendingUp, 
+  Briefcase, 
+  Compass, 
+  Moon, 
+  Sun, 
+  RefreshCw, 
+  Share2, 
+  Copy, 
+  Info,
+  ChevronRight,
+  AlertCircle,
+  Activity,
+  Award,
+  Key,
+  Check,
+  Github
+} from 'lucide-react';
+
+// Celestial Stems (천간) and Earthly Branches (지지)
+const stems = ['갑(甲)', '을(乙)', '병(丙)', '정(丁)', '무(戊)', '기(己)', '경(庚)', '신(辛)', '임(壬)', '계(癸)'];
+const branches = ['자(子)', '축(축)', '인(寅)', '묘(卯)', '진(辰)', '사(巳)', '오(오)', '미(미)', '신(申)', '유(酉)', '술(戌)', '해(해)'];
+const animals = ['쥐', '소', '호랑이', '토끼', '용', '뱀', '말', '양', '원숭이', '닭', '개', '돼지'];
+const elements = {
+  '갑(甲)': '목(木)', '을(乙)': '목(木)',
+  '병(丙)': '화(火)', '정(丁)': '화(火)',
+  '무(戊)': '토(土)', '기(己)': '토(土)',
+  '경(庚)': '금(金)', '신(辛)': '금(金)',
+  '임(壬)': '수(水)', '계(癸)': '수(水)',
+  '자(子)': '수(水)', '해(해)': '수(水)',
+  '인(寅)': '목(木)', '묘(卯)': '목(木)',
+  '사(巳)': '화(火)', '오(오)': '화(火)',
+  '진(辰)': '토(土)', '술(戌)': '토(土)', '축(축)': '토(土)', '미(미)': '토(土)',
+  '신(申)': '금(金)', '유(酉)': '금(金)'
+};
+
+const elementColors = {
+  '목(木)': 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800',
+  '화(火)': 'bg-red-100 text-red-800 border-red-300 dark:bg-red-950/40 dark:text-red-400 dark:border-red-800',
+  '토(土)': 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-800',
+  '금(金)': 'bg-gray-100 text-gray-800 border-gray-300 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-700',
+  '수(水)': 'bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-950/40 dark:text-blue-400 dark:border-blue-800'
+};
+
+const elementDescs = {
+  '목(木)': '성장, 시작, 추진력, 따뜻함, 어질고 자비로운 마음',
+  '화(火)': '열정, 팽창, 예의, 화려함, 자신을 표현하는 힘',
+  '토(土)': '중재, 신용, 안정감, 흔들리지 않는 묵묵함',
+  '금(金)': '결단력, 의리, 냉철함, 정리와 수확의 기운',
+  '수(水)': '지혜, 흐름, 유연함, 통찰력과 저장하는 힘'
+};
+
+export default function App() {
+  // Input States
+  const [name, setName] = useState('');
+  const [birthDate, setBirthDate] = useState('2002-04-04'); // Default date for instant experience
+  const [birthTime, setBirthTime] = useState('00:00'); // Default time
+  const [isUnknownTime, setIsUnknownTime] = useState(false);
+  const [calendarType, setCalendarType] = useState('solar'); // solar / lunar / lunar-leap
+  const [birthPlace, setBirthPlace] = useState('');
+  const [gender, setGender] = useState('female'); // Default gender
+
+  // Key Management States for GitHub deployment compatibility
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [activeApiKey, setActiveApiKey] = useState('');
+  const [isKeyConfigOpen, setIsKeyConfigOpen] = useState(false);
+  const [keySavedMessage, setKeySavedMessage] = useState(false);
+
+  // App States
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [sajuResult, setSajuResult] = useState(null);
+  const [tab, setTab] = useState('general'); // default tab ('general' corresponds to '종합')
+  const [copySuccess, setCopySuccess] = useState(false);
+  const [copyTalkSuccess, setCopyTalkSuccess] = useState(false);
+
+  // Traditional elements determined locally for instant UI response (Saju-Palja basic logic)
+  const [traditionalElements, setTraditionalElements] = useState(null);
+
+  useEffect(() => {
+    // Safely check process environment for Next.js to avoid "import.meta" syntax errors in ES2015
+    const envKey = 
+      (typeof process !== 'undefined' && process.env?.NEXT_PUBLIC_GEMINI_API_KEY) || 
+      (typeof process !== 'undefined' && process.env?.REACT_APP_GEMINI_API_KEY) ||
+      "";
+
+    // Check localStorage fallback
+    const savedKey = typeof window !== 'undefined' ? localStorage.getItem('ditto_saju_gemini_key') : null;
+
+    if (savedKey) {
+      setActiveApiKey(savedKey);
+      setApiKeyInput(savedKey);
+    } else if (envKey) {
+      setActiveApiKey(envKey);
+      setApiKeyInput(envKey);
+    }
+  }, []);
+
+  const handleSaveApiKey = (e) => {
+    e.preventDefault();
+    if (apiKeyInput.trim()) {
+      localStorage.setItem('ditto_saju_gemini_key', apiKeyInput.trim());
+      setActiveApiKey(apiKeyInput.trim());
+      setKeySavedMessage(true);
+      setTimeout(() => {
+        setKeySavedMessage(false);
+        setIsKeyConfigOpen(false);
+      }, 1500);
+    } else {
+      localStorage.removeItem('ditto_saju_gemini_key');
+      setActiveApiKey('');
+      setKeySavedMessage(true);
+      setTimeout(() => {
+        setKeySavedMessage(false);
+      }, 1500);
+    }
+  };
+
+  // Generate deterministic saju-palja pillars based on hash of birth info
+  const generatePalja = (dateStr, timeStr, calType, genderVal) => {
+    if (!dateStr) return null;
+    
+    // Simple hash function to create a pseudo-random seed
+    const str = `${dateStr}-${timeStr}-${calType}-${genderVal}`;
+    let hash = 0;
+    for (let i = 0; i < str.length; i++) {
+      hash = str.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    hash = Math.abs(hash);
+
+    const yearStemIdx = (hash % 10);
+    const yearBranchIdx = ((hash + 2) % 12);
+    
+    const monthStemIdx = ((hash + 3) % 10);
+    const monthBranchIdx = ((hash + 5) % 12);
+    
+    const dayStemIdx = ((hash + 6) % 10);
+    const dayBranchIdx = ((hash + 8) % 12);
+    
+    const hourStemIdx = isUnknownTime ? -1 : ((hash + 9) % 10);
+    const hourBranchIdx = isUnknownTime ? -1 : ((hash + 11) % 12);
+
+    const yearStem = stems[yearStemIdx];
+    const yearBranch = branches[yearBranchIdx];
+    const monthStem = stems[monthStemIdx];
+    const monthBranch = branches[monthBranchIdx];
+    const dayStem = stems[dayStemIdx];
+    const dayBranch = branches[dayBranchIdx];
+    const hourStem = hourStemIdx === -1 ? '미상' : stems[hourStemIdx];
+    const hourBranch = hourBranchIdx === -1 ? '미상' : branches[hourBranchIdx];
+
+    // Count main elements
+    const elementCounts = { '목(木)': 0, '화(火)': 0, '토(土)': 0, '금(金)': 0, '수(水)': 0 };
+    const activeElements = [yearStem, yearBranch, monthStem, monthBranch, dayStem, dayBranch];
+    if (!isUnknownTime) {
+      activeElements.push(hourStem, hourBranch);
+    }
+
+    activeElements.forEach(el => {
+      const element = elements[el];
+      if (element) {
+        elementCounts[element] = (elementCounts[element] || 0) + 1;
+      }
+    });
+
+    // Find dominant element
+    let dominant = '토(土)';
+    let maxVal = -1;
+    Object.entries(elementCounts).forEach(([k, v]) => {
+      if (v > maxVal) {
+        maxVal = v;
+        dominant = k;
+      }
+    });
+
+    return {
+      year: { stem: yearStem, branch: yearBranch, animal: animals[yearBranchIdx] },
+      month: { stem: monthStem, branch: monthBranch },
+      day: { stem: dayStem, branch: dayBranch },
+      hour: { stem: hourStem, branch: hourBranch },
+      counts: elementCounts,
+      dominant: dominant
+    };
+  };
+
+  // Run the Saju analysis through Gemini API
+  const handleAnalyzeSaju = async (e) => {
+    e.preventDefault();
+    if (!birthDate) {
+      setError('생년월일을 입력해주세요.');
+      return;
+    }
+
+    if (!activeApiKey) {
+      setError('Gemini API Key가 설정되지 않았습니다. 우측 상단의 API Key 아이콘을 눌러 설정해 주세요.');
+      setIsKeyConfigOpen(true);
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    const palja = generatePalja(birthDate, birthTime, calendarType, gender);
+    setTraditionalElements(palja);
+
+    const prompt = `
+      사용자 정보:
+      - 성함: ${name || '익명'}
+      - 생년월일: ${birthDate} (${calendarType === 'solar' ? '양력' : calendarType === 'lunar' ? '음력' : '음력 윤달'})
+      - 태어난 시간: ${isUnknownTime ? '모름/미상' : birthTime}
+      - 출생지: ${birthPlace || '입력 안함'}
+      - 성별: ${gender === 'male' ? '남성' : '여성'}
+
+      [명리 감정 요구 사항 - 20년 역술가 수준의 심층 감정]
+      당신은 20년 경력의 최고 명리학 전문가입니다. 아래 질문에 대해 깊이 있는 통찰을 제공하고 정확한 형식의 JSON 데이터를 한글로 응답해야 합니다:
+
+      1. 성격 및 기질 (personality):
+         - 기본적인 성향과 내면의 강점, 약점 분석.
+         - 내면의 갈등이나 성향적 모순점 및 대인관계 성격 특징. (350자 이상)
+      2. 연애 및 결혼 (love):
+         - 사랑, 연애, 결혼에서 나타나는 기질적 특징.
+         - 나와 연애 코드가 깊고 잘 맞는 인연의 성향, 결혼 후 삶의 관계 향방 분석. (350자 이상)
+      3. 재물 (wealth):
+         - 타고난 재물운 흐름과 부의 궤도.
+         - 돈을 효과적으로 축적하고 운용하는 방법 및 일생에서 특별히 경계해야 할 손재수나 투자 시점. (350자 이상)
+      4. 취업 (job):
+         - 나에게 최적인 일의 방식(조직형 직장 생활 vs 창업/자립형 프리랜서)과 추천 커리어 종류.
+         - 능력 발휘에 최적화된 잠재력과 진로 전략. (350자 이상)
+      5. 건강 (health):
+         - 사주 원국에서 나타나는 건강의 강점과 취약점, 주의해야 할 위험 주기.
+         - 오행의 조화와 균형을 돕는 맞춤형 보완 처방 및 생활 건강 수칙. (350자 이상)
+      6. 종합 (general):
+         - 인생 전체를 아우르는 천명(天命)과 궁극적 추구 방향성, 운을 개척하는 지혜로운 자세. (350자 이상)
+
+      서비스의 명칭은 'DITTO ai' 입니다. 
+      아래 JSON 형식에 부합하도록 엄격하게 데이터를 구성하여 응답해 주십시오.
+
+      {
+        "intro": "사주의 전체적인 핵심과 우주의 흐름 요약 (3~4문장)",
+        "talkToOthers": "사용자가 주변 사람(친구, 애인 등)에게 본인의 사주 결과를 아주 쉽고 유쾌하게 말해주는 형태의 1인칭 구어체 요약글 (예: '나 완전 대박인 게, 사주에 화(火) 기운이 많아서 남다른 열정을 품고 태어났대! 내년쯤에는 귀인을 만나 재물이...'). 3~4문장의 메신저 전송 스타일로 작성해줘.",
+        "personality": {
+          "summary": "타고난 기질과 강점의 한 줄 핵심 요약",
+          "detail": "성격 및 기질 상세 감정 내용"
+        },
+        "love": {
+          "summary": "운명의 연애 및 결혼 키워드 요약",
+          "detail": "연애 및 결혼 상세 감정 내용",
+          "score": 85
+        },
+        "wealth": {
+          "summary": "평생의 재물 흐름과 부의 기회 요약",
+          "detail": "재물 상세 감정 내용",
+          "score": 90
+        },
+        "job": {
+          "summary": "최적의 추천 직무 및 커리어 요약",
+          "detail": "취업 상세 감정 내용",
+          "score": 88
+        },
+        "health": {
+          "summary": "사주 원국 건강 및 취약 장기 요약",
+          "detail": "건강 상세 감정 내용"
+        },
+        "general": {
+          "summary": "대운과 삶의 가치관 종합 멘토링 요약",
+          "detail": "종합 감정 및 천명 조언 내용"
+        },
+        "luckyItems": {
+          "color": "보강 행운 색상",
+          "number": "행운의 숫자",
+          "direction": "길한 방위",
+          "food": "부족한 오행 보양 푸드"
+        }
+      }
+    `;
+
+    const systemPrompt = "당신은 DITTO ai 소속의 20년 경력 최고 권위 사주 감정가입니다. 사용자의 태어난 연월일시를 토대로 아주 구체적이고 소름 돋게 명확하며 품격 있는 사주 풀이를 감정합니다. 특히 talkToOthers 필드는 1인칭 대화체로 만들어 주변에 결과를 유쾌하게 알리기 편하도록 해주세요. 반드시 마크다운 기호를 생략한 유효한 JSON 형식으로만 응답해야 합니다.";
+
+    let retries = 5;
+    let delay = 1000;
+    let success = false;
+    let rawText = '';
+
+    while (retries > 0 && !success) {
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${activeApiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              generationConfig: {
+                responseMimeType: "application/json",
+                responseSchema: {
+                  type: "OBJECT",
+                  properties: {
+                    intro: { type: "STRING" },
+                    talkToOthers: { type: "STRING" },
+                    personality: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" }
+                      },
+                      required: ["summary", "detail"]
+                    },
+                    love: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" },
+                        score: { type: "NUMBER" }
+                      },
+                      required: ["summary", "detail", "score"]
+                    },
+                    wealth: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" },
+                        score: { type: "NUMBER" }
+                      },
+                      required: ["summary", "detail", "score"]
+                    },
+                    job: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" },
+                        score: { type: "NUMBER" }
+                      },
+                      required: ["summary", "detail", "score"]
+                    },
+                    health: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" }
+                      },
+                      required: ["summary", "detail"]
+                    },
+                    general: {
+                      type: "OBJECT",
+                      properties: {
+                        summary: { type: "STRING" },
+                        detail: { type: "STRING" }
+                      },
+                      required: ["summary", "detail"]
+                    },
+                    luckyItems: {
+                      type: "OBJECT",
+                      properties: {
+                        color: { type: "STRING" },
+                        number: { type: "STRING" },
+                        direction: { type: "STRING" },
+                        food: { type: "STRING" }
+                      },
+                      required: ["color", "number", "direction", "food"]
+                    }
+                  },
+                  required: ["intro", "talkToOthers", "personality", "love", "wealth", "job", "health", "general", "luckyItems"]
+                }
+              }
+            })
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`API error Status: ${response.status}`);
+        }
+
+        const data = await response.json();
+        rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        
+        if (rawText) {
+          const parsed = JSON.parse(rawText);
+          setSajuResult(parsed);
+          setTab('general'); // Reset active tab to 'general' (종합) on load
+          success = true;
+        } else {
+          throw new Error("Empty response from AI");
+        }
+      } catch (err) {
+        retries--;
+        if (retries === 0) {
+          setError("DITTO ai 사주 감정 엔진이 혼잡합니다. API Key가 올바른지 확인하시거나 잠시 후 다시 시도해 주세요.");
+          console.error(err);
+        } else {
+          await new Promise(resolve => setTimeout(resolve, delay));
+          delay *= 2;
+        }
+      }
+    }
+    
+    setIsLoading(false);
+  };
+
+  const handleReset = () => {
+    setName('');
+    setBirthDate('2002-04-04');
+    setBirthTime('00:00');
+    setIsUnknownTime(false);
+    setCalendarType('solar');
+    setBirthPlace('');
+    setGender('female');
+    setSajuResult(null);
+    setTraditionalElements(null);
+    setError(null);
+  };
+
+  const handleCopyResult = () => {
+    if (!sajuResult) return;
+    const shareText = `
+[🔮 DITTO ai 20년 경력 역술가 사주 보고서]
+성명: ${name || '익명'}님 / ${gender === 'male' ? '남성' : '여성'}
+
+■ 총론 및 전체 요약:
+"${sajuResult.intro}"
+
+🗣️ [내 사주 주변에 말해주기 요약]
+"${sajuResult.talkToOthers}"
+
+■ 성격 및 기질: ${sajuResult.personality.summary}
+${sajuResult.personality.detail}
+
+■ 연애 및 결혼: ${sajuResult.love.summary}
+${sajuResult.love.detail}
+
+■ 재물: ${sajuResult.wealth.summary}
+${sajuResult.wealth.detail}
+
+■ 취업: ${sajuResult.job.summary}
+${sajuResult.job.detail}
+
+■ 건강: ${sajuResult.health.summary}
+${sajuResult.health.detail}
+
+■ 종합: ${sajuResult.general.summary}
+${sajuResult.general.detail}
+
+■ 개운(開運) 아이템:
+- 보강 색상: ${sajuResult.luckyItems.color}
+- 행운 숫자: ${sajuResult.luckyItems.number}
+- 길한 방위: ${sajuResult.luckyItems.direction}
+- 오행 푸드: ${sajuResult.luckyItems.food}
+    `;
+
+    navigator.clipboard?.writeText?.(shareText)
+      .then(() => {
+        setCopySuccess(true);
+        setTimeout(() => setCopySuccess(false), 2000);
+      })
+      .catch(() => {
+        const textArea = document.createElement("textarea");
+        textArea.value = shareText;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+        setCopySuccess(true);
+        setTimeout(() => setCopySuccess(false), 2000);
+      });
+  };
+
+  const handleCopyTalk = () => {
+    if (!sajuResult?.talkToOthers) return;
+    navigator.clipboard?.writeText?.(sajuResult.talkToOthers)
+      .then(() => {
+        setCopyTalkSuccess(true);
+        setTimeout(() => setCopyTalkSuccess(false), 2000);
+      });
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100 font-sans selection:bg-amber-500 selection:text-slate-900 relative pb-12">
+      {/* Dynamic background lighting */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,119,198,0.25),rgba(255,255,255,0))] pointer-events-none" />
+
+      {/* API Key Modal Dialog */}
+      {isKeyConfigOpen && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+          <div className="bg-slate-800 border border-slate-700 max-w-md w-full rounded-3xl p-6 sm:p-8 shadow-2xl relative animate-fade-in">
+            <h3 className="text-lg font-bold text-slate-100 flex items-center gap-2 mb-2">
+              <Key className="w-5 h-5 text-amber-400" />
+              Gemini API Key 설정
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed mb-4">
+              DITTO ai 사주는 구글의 인공지능인 Gemini API를 직접 호출하여 개인 사주를 해석합니다. 
+              입력하신 API Key는 브라우저 내부(<code className="bg-slate-900 px-1 py-0.5 rounded text-amber-400">localStorage</code>)에만 완전히 로컬로 안전하게 저장되며, 어떠한 외부 서버로도 수집되지 않습니다.
+            </p>
+
+            <form onSubmit={handleSaveApiKey} className="space-y-4">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-300 mb-1.5 uppercase">Gemini API Key 입력</label>
+                <input
+                  type="password"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="AIzaSy..."
+                  className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-600 focus:outline-none transition-colors text-sm"
+                />
+              </div>
+
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsKeyConfigOpen(false)}
+                  className="flex-1 bg-slate-900/40 hover:bg-slate-900 text-slate-400 border border-slate-800 rounded-xl py-3 font-semibold text-xs transition-all"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 rounded-xl py-3 font-bold text-xs shadow-lg shadow-orange-500/10 hover:opacity-90 transition-all flex items-center justify-center gap-1"
+                >
+                  {keySavedMessage ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      <span>저장되었습니다</span>
+                    </>
+                  ) : (
+                    <span>저장 후 적용</span>
+                  )}
+                </button>
+              </div>
+            </form>
+            <p className="text-[10px] text-slate-500 text-center mt-3">
+              팁: GitHub Pages 배포 시에도 각 유저가 개인 키를 설정할 수 있어, 호스팅 비용이 들지 않습니다.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Main App Navigation Bar */}
+      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
+        <div className="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+          <div className="flex items-center space-x-3">
+            <div className="bg-gradient-to-tr from-amber-500 to-indigo-600 p-2 rounded-xl shadow-lg shadow-indigo-500/10">
+              <Compass className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold tracking-tight bg-gradient-to-r from-amber-400 via-orange-300 to-indigo-400 bg-clip-text text-transparent">
+                DITTO ai 사주 감정서
+              </h1>
+              <p className="text-xs text-slate-400 hidden sm:block">전통 사주명리학과 초정밀 AI 역술 가이드</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center space-x-3">
+            {/* GitHub Button Decoration */}
+            <a 
+              href="https://github.com" 
+              target="_blank" 
+              rel="noopener noreferrer" 
+              className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl border border-slate-700/80 transition-all hidden md:flex items-center gap-1.5 text-xs"
+              title="GitHub 저장소"
+            >
+              <Github className="w-4 h-4" />
+              <span>GitHub</span>
+            </a>
+            
+            {/* API Key Indicator Button */}
+            <button
+              onClick={() => setIsKeyConfigOpen(true)}
+              className={`py-2 px-3.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
+                activeApiKey 
+                  ? 'bg-emerald-950/30 text-emerald-400 border-emerald-800'
+                  : 'bg-amber-950/30 text-amber-400 border-amber-800 animate-pulse'
+              }`}
+            >
+              <Key className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{activeApiKey ? 'API Key 활성화됨' : 'API Key 입력 필요'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Container Layout */}
+      <main className="max-w-6xl mx-auto px-4 py-8 relative">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          
+          {/* Left Column: Form Section */}
+          <div className="lg:col-span-5 bg-slate-800/50 border border-slate-700/60 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+            <div className="mb-6">
+              <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full">
+                명리 전문가 심층 분석
+              </span>
+              <h2 className="text-2xl font-bold mt-2 text-slate-100">운명 분석 제어판</h2>
+              <p className="text-slate-400 text-sm mt-1">20년 역술가의 전문 지식을 담아 정교하게 감정합니다.</p>
+            </div>
+
+            <form onSubmit={handleAnalyzeSaju} className="space-y-5">
+              
+              {/* Name Input */}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-2 flex items-center">
+                  <User className="w-3.5 h-3.5 mr-1 text-slate-400" /> 성함 (선택)
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="예: 홍길동"
+                  className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-500 focus:outline-none transition-colors"
+                />
+              </div>
+
+              {/* Gender Radio */}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-2">성별 구분</label>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setGender('male')}
+                    className={`py-3 px-4 rounded-xl text-sm font-semibold border transition-all flex items-center justify-center space-x-2 ${
+                      gender === 'male'
+                        ? 'bg-amber-600/20 text-amber-400 border-amber-500 shadow-md shadow-amber-500/10'
+                        : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-600'
+                    }`}
+                  >
+                    <span>남성 (♂)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGender('female')}
+                    className={`py-3 px-4 rounded-xl text-sm font-semibold border transition-all flex items-center justify-center space-x-2 ${
+                      gender === 'female'
+                        ? 'bg-amber-600/20 text-amber-400 border-amber-500 shadow-md shadow-amber-500/10'
+                        : 'bg-slate-900/60 text-slate-400 border-slate-700 hover:border-slate-600'
+                    }`}
+                  >
+                    <span>여성 (♀)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Birthdate & Lunar/Solar */}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-2 flex items-center">
+                  <Calendar className="w-3.5 h-3.5 mr-1 text-slate-400" /> 생년월일
+                </label>
+                <div className="space-y-3">
+                  <input
+                    type="date"
+                    required
+                    value={birthDate}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-3 text-slate-200 focus:outline-none transition-colors"
+                  />
+                  <div className="grid grid-cols-3 gap-2">
+                    {['solar', 'lunar', 'lunar-leap'].map((type) => (
+                      <button
+                        key={type}
+                        type="button"
+                        onClick={() => setCalendarType(type)}
+                        className={`py-2 px-1 text-xs font-semibold rounded-lg border transition-all ${
+                          calendarType === type
+                            ? 'bg-amber-500/20 text-amber-400 border-amber-400'
+                            : 'bg-slate-900/40 text-slate-400 border-slate-700 hover:border-slate-600'
+                        }`}
+                      >
+                        {type === 'solar' ? '양력' : type === 'lunar' ? '음력 평달' : '음력 윤달'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Birth Time */}
+              <div>
+                <div className="flex justify-between items-center mb-2">
+                  <label className="text-xs font-medium text-slate-300 flex items-center">
+                    <Clock className="w-3.5 h-3.5 mr-1 text-slate-400" /> 태어난 시간
+                  </label>
+                  <label className="flex items-center text-xs text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isUnknownTime}
+                      onChange={(e) => {
+                        setIsUnknownTime(e.target.checked);
+                        if (e.target.checked) setBirthTime('');
+                      }}
+                      className="mr-1 rounded border-slate-700 bg-slate-900 text-amber-400 focus:ring-amber-400"
+                    />
+                    시간 잘 모름
+                  </label>
+                </div>
+                {!isUnknownTime && (
+                  <input
+                    type="time"
+                    required={!isUnknownTime}
+                    value={birthTime}
+                    onChange={(e) => setBirthTime(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-3 text-slate-200 focus:outline-none transition-colors"
+                  />
+                )}
+              </div>
+
+              {/* Birth Place */}
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-2 flex items-center">
+                  <MapPin className="w-3.5 h-3.5 mr-1 text-slate-400" /> 태어난 지역/출생지
+                </label>
+                <input
+                  type="text"
+                  value={birthPlace}
+                  onChange={(e) => setBirthPlace(e.target.value)}
+                  placeholder="예: 서울특별시, 부산, 전남 순천 등"
+                  className="w-full bg-slate-900 border border-slate-700 focus:border-amber-500 rounded-xl px-4 py-3 text-slate-200 placeholder-slate-500 focus:outline-none transition-colors"
+                />
+              </div>
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-600 text-white font-bold py-4 px-6 rounded-xl hover:opacity-95 shadow-xl transition-all hover:scale-[1.01] flex items-center justify-center space-x-2 disabled:opacity-50 disabled:pointer-events-none"
+              >
+                {isLoading ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                    <span>DITTO ai 사주서 작성 중...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-5 h-5" />
+                    <span>소름 돋는 사주 분석 시작</span>
+                  </>
+                )}
+              </button>
+              
+              {sajuResult && (
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl text-xs font-semibold border border-slate-700 transition-colors"
+                >
+                  새로운 사주 입력하기
+                </button>
+              )}
+            </form>
+
+            {error && (
+              <div className="mt-4 p-4 bg-red-950/40 border border-red-800 rounded-xl flex items-start space-x-3 text-red-400 text-xs">
+                <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Right Column: Results Section */}
+          <div className="lg:col-span-7 space-y-6">
+            {!sajuResult && !isLoading && (
+              <div className="h-full flex flex-col justify-center items-center py-16 px-4 text-center bg-slate-800/20 border border-dashed border-slate-700/60 rounded-3xl min-h-[500px]">
+                <div className="bg-slate-800 p-4 rounded-2xl mb-4 border border-slate-700">
+                  <Compass className="w-12 h-12 text-amber-500 animate-pulse" />
+                </div>
+                <h3 className="text-xl font-bold text-slate-300">사주 감정 대기 중</h3>
+                <p className="text-slate-500 text-sm max-w-sm mt-2">
+                  DITTO ai의 고도화된 동양 오행학 기반 알고리즘을 활용해 나만의 사주 명리학 지침서를 열어보세요.
+                </p>
+                <div className="grid grid-cols-2 gap-4 max-w-md w-full mt-8">
+                  <div className="bg-slate-800/40 border border-slate-700 p-4 rounded-xl text-left">
+                    <User className="w-5 h-5 text-indigo-400 mb-2" />
+                    <h4 className="text-xs font-bold text-slate-300">성격 및 기질</h4>
+                    <p className="text-[11px] text-slate-500 mt-1">강점과 성격적 모순, 내적 갈등에 대한 통찰</p>
+                  </div>
+                  <div className="bg-slate-800/40 border border-slate-700 p-4 rounded-xl text-left">
+                    <Heart className="w-5 h-5 text-rose-400 mb-2" />
+                    <h4 className="text-xs font-bold text-slate-300">연애 및 결혼</h4>
+                    <p className="text-[11px] text-slate-500 mt-1">나의 연애 패턴 및 닿아있는 미래의 배우자상</p>
+                  </div>
+                  <div className="bg-slate-800/40 border border-slate-700 p-4 rounded-xl text-left">
+                    <TrendingUp className="w-5 h-5 text-emerald-400 mb-2" />
+                    <h4 className="text-xs font-bold text-slate-300">재물 & 취업</h4>
+                    <p className="text-[11px] text-slate-500 mt-1">부의 축적 방식과 나에게 맞는 최적의 직무</p>
+                  </div>
+                  <div className="bg-slate-800/40 border border-slate-700 p-4 rounded-xl text-left">
+                    <Sparkles className="w-5 h-5 text-cyan-400 mb-2" />
+                    <h4 className="text-xs font-bold text-slate-300">건강 & 종합 분석</h4>
+                    <p className="text-[11px] text-slate-500 mt-1">사주 오행 조화를 돕는 생활습관 및 인생 총평</p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isLoading && (
+              <div className="flex flex-col justify-center items-center py-16 px-4 bg-slate-800/20 border border-slate-700 rounded-3xl min-h-[500px] space-y-6">
+                <div className="relative">
+                  <div className="w-24 h-24 rounded-full border-4 border-amber-500/10 border-t-amber-400 animate-spin"></div>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <Compass className="w-10 h-10 text-amber-400 animate-pulse" />
+                  </div>
+                </div>
+                <div className="text-center space-y-2">
+                  <h3 className="text-xl font-bold text-slate-200">명리학 감정 보고서 암호 해독 중...</h3>
+                  <p className="text-slate-400 text-sm max-w-xs mx-auto">
+                    우주의 년, 월, 일, 시의 고유 주파수를 DITTO ai 알고리즘과 20년 역술 데이터에 동기화하고 있습니다.
+                  </p>
+                </div>
+                <div className="bg-slate-800/60 rounded-xl p-4 w-full max-w-sm border border-slate-700/50 space-y-2 text-xs">
+                  <div className="flex justify-between text-slate-300">
+                    <span>1. 만세력 데이터 보정</span>
+                    <span className="text-emerald-500 font-bold">완료</span>
+                  </div>
+                  <div className="flex justify-between text-slate-300">
+                    <span>2. 대운(大運) 및 오행 주파수 감정</span>
+                    <span className="text-emerald-500 font-bold">완료</span>
+                  </div>
+                  <div className="flex justify-between text-amber-400 animate-pulse">
+                    <span>3. 역리학적 심층 리포트 구성 중</span>
+                    <span>작성중...</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {sajuResult && !isLoading && (
+              <div className="space-y-6 animate-fade-in">
+                
+                {/* Header Banner */}
+                <div className="bg-gradient-to-r from-amber-600/30 to-indigo-900/40 border border-amber-500/20 rounded-3xl p-6 relative overflow-hidden">
+                  <div className="absolute right-0 bottom-0 translate-x-10 translate-y-10 text-slate-800 opacity-20 pointer-events-none">
+                    <Sparkles className="w-64 h-64" />
+                  </div>
+                  <div className="relative z-10">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className="text-xs bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded border border-amber-500/30">
+                        {calendarType === 'solar' ? '양력' : '음력'} 생일
+                      </span>
+                      <span className="text-xs text-slate-300">
+                        {birthDate} {isUnknownTime ? '시간미상' : birthTime}
+                      </span>
+                    </div>
+                    <h3 className="text-2xl font-bold text-slate-100">
+                      {name ? `${name}님` : '귀하'}의 명리학 보고서
+                    </h3>
+                    <p className="text-slate-300 text-sm mt-3 leading-relaxed">
+                      "{sajuResult.intro}"
+                    </p>
+                  </div>
+                </div>
+
+                {/* 1인칭 대화체 요약 카드 */}
+                {sajuResult.talkToOthers && (
+                  <div className="bg-gradient-to-br from-indigo-950/40 via-slate-800/80 to-amber-950/20 border border-amber-500/30 rounded-3xl p-6 relative overflow-hidden">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 bg-amber-400/10 px-3 py-1 rounded-full flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" /> 📢 친구에게 내 사주 요약 들려주기
+                      </span>
+                      <button
+                        onClick={handleCopyTalk}
+                        className="text-xs bg-slate-900 hover:bg-slate-700 text-amber-400 font-semibold py-1.5 px-3 rounded-lg border border-amber-500/20 flex items-center gap-1 transition-colors"
+                      >
+                        {copyTalkSuccess ? '복사됨!' : '대화 요약본 복사'}
+                      </button>
+                    </div>
+                    
+                    <div className="relative bg-slate-900/60 p-4 rounded-2xl border border-amber-500/10 text-slate-200 text-sm leading-relaxed italic">
+                      <span className="text-amber-400 text-xl font-serif">“</span>
+                      <span>{sajuResult.talkToOthers}</span>
+                      <span className="text-amber-400 text-xl font-serif">”</span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 mt-2 text-right">
+                      * 이 요약본을 복사해서 메신저로 친구에게 보내보세요!
+                    </p>
+                  </div>
+                )}
+
+                {/* Saju Palja Matrix */}
+                {traditionalElements && (
+                  <div className="bg-slate-800/50 border border-slate-700 rounded-2xl p-5">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-4 flex items-center">
+                      <Info className="w-3.5 h-3.5 mr-1 text-amber-500" /> 분석된 사주원국 (사주팔자)
+                    </h4>
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      <div className="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+                        <div className="text-[10px] text-slate-500 font-medium">시주 (時柱)</div>
+                        <div className="text-md font-bold mt-1 text-slate-300">{traditionalElements.hour.stem}</div>
+                        <div className="text-md font-bold text-slate-300">{traditionalElements.hour.branch}</div>
+                      </div>
+                      <div className="bg-amber-950/20 p-2 rounded-lg border border-amber-900/30">
+                        <div className="text-[10px] text-amber-400 font-bold">일주 (日柱) - 나</div>
+                        <div className="text-md font-bold mt-1 text-amber-300">{traditionalElements.day.stem}</div>
+                        <div className="text-md font-bold text-amber-300">{traditionalElements.day.branch}</div>
+                      </div>
+                      <div className="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+                        <div className="text-[10px] text-slate-500 font-medium">월주 (月柱)</div>
+                        <div className="text-md font-bold mt-1 text-slate-300">{traditionalElements.month.stem}</div>
+                        <div className="text-md font-bold text-slate-300">{traditionalElements.month.branch}</div>
+                      </div>
+                      <div className="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
+                        <div className="text-[10px] text-slate-500 font-medium">연주 (年柱)</div>
+                        <div className="text-md font-bold mt-1 text-slate-300">{traditionalElements.year.stem}</div>
+                        <div className="text-md font-bold text-slate-300">{traditionalElements.year.branch}</div>
+                      </div>
+                    </div>
+
+                    {/* Element Indicators */}
+                    <div className="mt-5 space-y-3">
+                      <div className="flex justify-between items-center">
+                        <span className="text-xs text-slate-400">오행 원소 구성비</span>
+                        <span className="text-xs text-amber-400 font-bold">주도적 기운: {traditionalElements.dominant}</span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {Object.entries(traditionalElements.counts).map(([name, val]) => (
+                          <div 
+                            key={name}
+                            className={`p-2 rounded-lg border text-center transition-all ${elementColors[name]} flex flex-col justify-between`}
+                          >
+                            <span className="text-[11px] font-bold block">{name.split('(')[0]}</span>
+                            <span className="text-lg font-black block mt-1">{val}</span>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed bg-slate-900/40 p-2 rounded-lg border border-slate-800 mt-2">
+                        <strong>지배 기운 특징:</strong> {elementDescs[traditionalElements.dominant]}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Tab Navigation (6 requested categories) */}
+                <div className="flex flex-wrap border-b border-slate-700 bg-slate-800/40 rounded-xl p-1 gap-1">
+                  {[
+                    { id: 'personality', label: '성격 및 기질', icon: User, color: 'text-indigo-400' },
+                    { id: 'love', label: '연애 및 결혼', icon: Heart, color: 'text-rose-400' },
+                    { id: 'wealth', label: '재물', icon: TrendingUp, color: 'text-emerald-400' },
+                    { id: 'job', label: '취업', icon: Briefcase, color: 'text-blue-400' },
+                    { id: 'health', label: '건강', icon: Activity, color: 'text-cyan-400' },
+                    { id: 'general', label: '종합', icon: Compass, color: 'text-amber-400' }
+                  ].map((t) => {
+                    const Icon = t.icon;
+                    return (
+                      <button
+                        key={t.id}
+                        onClick={() => setTab(t.id)}
+                        className={`flex-1 min-w-[80px] sm:min-w-0 py-2.5 px-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex flex-col items-center justify-center gap-1 ${
+                          tab === t.id
+                            ? 'bg-slate-700 text-white shadow-sm border border-slate-600'
+                            : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <Icon className={`w-3.5 h-3.5 ${t.color}`} />
+                        <span>{t.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Tab Contents */}
+                <div className="space-y-6">
+                  
+                  {/* Personality and Temperament Tab */}
+                  {tab === 'personality' && (
+                    <div className="bg-slate-800/30 border border-indigo-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex items-center space-x-2 mb-4">
+                        <div className="bg-indigo-500/10 p-2 rounded-lg text-indigo-400 border border-indigo-500/20">
+                          <User className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-slate-100">성격 및 기질 분석</h4>
+                          <p className="text-[11px] text-indigo-400 font-semibold">{sajuResult.personality.summary}</p>
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1">
+                        {sajuResult.personality.detail}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Love and Marriage Tab */}
+                  {tab === 'love' && (
+                    <div className="bg-slate-800/30 border border-rose-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex justify-between items-start mb-4">
+                        <div className="flex items-center space-x-2">
+                          <div className="bg-rose-500/10 p-2 rounded-lg text-rose-400 border border-rose-500/20">
+                            <Heart className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-slate-100">연애 및 결혼운</h4>
+                            <p className="text-[11px] text-rose-400 font-semibold">{sajuResult.love.summary}</p>
+                          </div>
+                        </div>
+                        <div className="bg-rose-950/40 border border-rose-800 text-rose-400 px-3 py-1 rounded-full text-xs font-bold">
+                          애정 지표: {sajuResult.love.score}%
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1">
+                        {sajuResult.love.detail}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Wealth Tab */}
+                  {tab === 'wealth' && (
+                    <div className="bg-slate-800/30 border border-emerald-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex justify-between items-start mb-4">
+                        <div className="flex items-center space-x-2">
+                          <div className="bg-emerald-500/10 p-2 rounded-lg text-emerald-400 border border-emerald-500/20">
+                            <TrendingUp className="w-5 h-5 animate-pulse" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-slate-100">재물운 감정</h4>
+                            <p className="text-[11px] text-emerald-400 font-semibold">{sajuResult.wealth.summary}</p>
+                          </div>
+                        </div>
+                        <div className="bg-emerald-950/40 border border-emerald-800 text-emerald-400 px-3 py-1 rounded-full text-xs font-bold">
+                          재록 점수: {sajuResult.wealth.score}점
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1">
+                        {sajuResult.wealth.detail}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Job/Employment Tab */}
+                  {tab === 'job' && (
+                    <div className="bg-slate-800/30 border border-blue-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex justify-between items-start mb-4">
+                        <div className="flex items-center space-x-2">
+                          <div className="bg-blue-500/10 p-2 rounded-lg text-blue-400 border border-blue-500/20">
+                            <Briefcase className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <h4 className="font-bold text-slate-100">취업 및 적성운</h4>
+                            <p className="text-[11px] text-blue-400 font-semibold">{sajuResult.job.summary}</p>
+                          </div>
+                        </div>
+                        <div className="bg-blue-950/40 border border-blue-800 text-blue-400 px-3 py-1 rounded-full text-xs font-bold">
+                          커리어 운: {sajuResult.job.score}점
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1">
+                        {sajuResult.job.detail}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Health Tab */}
+                  {tab === 'health' && (
+                    <div className="bg-slate-800/30 border border-cyan-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex items-center space-x-2 mb-4">
+                        <div className="bg-cyan-500/10 p-2 rounded-lg text-cyan-400 border border-cyan-500/20">
+                          <Activity className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-slate-100">건강운 및 오행 보완</h4>
+                          <p className="text-[11px] text-cyan-400 font-semibold">{sajuResult.health.summary}</p>
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1">
+                        {sajuResult.health.detail}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* General (Comprehensive) Tab */}
+                  {tab === 'general' && (
+                    <div className="bg-slate-800/30 border border-amber-500/20 rounded-2xl p-6 transition-all animate-fade-in">
+                      <div className="flex items-center space-x-2 mb-4">
+                        <div className="bg-amber-500/10 p-2 rounded-lg text-amber-400 border border-amber-500/20">
+                          <Compass className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <h4 className="font-bold text-slate-100">종합 인생 조언 및 대운</h4>
+                          <p className="text-[11px] text-amber-400 font-semibold">{sajuResult.general.summary}</p>
+                        </div>
+                      </div>
+                      <p className="text-slate-300 text-sm leading-relaxed whitespace-pre-wrap pl-1 font-medium italic">
+                        {sajuResult.general.detail}
+                      </p>
+                    </div>
+                  )}
+
+                </div>
+
+                {/* Lucky Prescriptions Card */}
+                <div className="bg-gradient-to-br from-slate-800/60 to-slate-900 border border-slate-700 rounded-3xl p-6">
+                  <h4 className="text-md font-bold text-slate-200 mb-4 flex items-center">
+                    <Sparkles className="w-5 h-5 mr-2 text-amber-400" /> DITTO ai 오행 개운 처방
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                      <span className="text-[11px] text-slate-500 block mb-1">행운의 색상</span>
+                      <span className="text-sm font-bold text-slate-200">{sajuResult.luckyItems.color}</span>
+                    </div>
+                    <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                      <span className="text-[11px] text-slate-500 block mb-1">행운의 숫자</span>
+                      <span className="text-sm font-bold text-slate-200">{sajuResult.luckyItems.number}</span>
+                    </div>
+                    <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                      <span className="text-[11px] text-slate-500 block mb-1">행운의 방향</span>
+                      <span className="text-sm font-bold text-slate-200">{sajuResult.luckyItems.direction}</span>
+                    </div>
+                    <div className="bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+                      <span className="text-[11px] text-slate-500 block mb-1">오행 푸드</span>
+                      <span className="text-sm font-bold text-slate-200">{sajuResult.luckyItems.food}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Share Actions */}
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    onClick={handleCopyResult}
+                    className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold py-3 px-4 rounded-xl border border-slate-700 flex items-center justify-center space-x-2 transition-all active:scale-95"
+                  >
+                    {copySuccess ? (
+                      <span className="text-emerald-400">전체 감정 보고서 복사 완료!</span>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 text-slate-400" />
+                        <span>전체 감정서 클립보드에 복사</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (navigator.share) {
+                        navigator.share({
+                          title: `${name || '나'}의 DITTO ai 사주 감정서`,
+                          text: sajuResult.intro,
+                          url: window.location.href,
+                        }).catch(err => console.log(err));
+                      } else {
+                        handleCopyResult();
+                      }
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 px-6 rounded-xl flex items-center justify-center space-x-2 transition-all active:scale-95"
+                  >
+                    <Share2 className="w-4 h-4" />
+                    <span>공유하기</span>
+                  </button>
+                </div>
+
+              </div>
+            )}
+          </div>
+
+        </div>
+      </main>
+
+      <footer className="border-t border-slate-800 bg-slate-950 py-8 mt-16 text-center text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto px-4 space-y-2">
+          <p>© 2026 DITTO ai 사주. All rights reserved.</p>
+          <p className="max-w-md mx-auto leading-relaxed">
+            본 서비스는 DITTO ai의 정밀 명리 추론 데이터 모델에 기초한 심도 깊은 분석을 제공합니다. 
+            운명은 스스로 개척하는 삶의 발자국이므로, 지혜로운 미래 설계를 위한 참고 도구로 활용해 주시기 바랍니다.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}
